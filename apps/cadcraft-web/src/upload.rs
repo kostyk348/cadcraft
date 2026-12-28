@@ -3,10 +3,13 @@
 //! the page) is read in the background and handed to the app on its next frame, which opens it
 //! with OPEN `{data, name}` ([`CadApp::open_bytes`]).
 //!
-//! SHX fonts (text fonts, big fonts, shape files) chosen or dropped with a drawing are the web
-//! build's font folder: they are registered with the font table
-//! ([`cadcraft_fonts::shx::register`]) under their file name, so the styles and linetypes that
-//! name them draw with them, and the drawings are regenerated.
+//! Fonts (SHX text fonts, big fonts, shape files, and TrueType/OpenType faces) chosen or dropped
+//! with a drawing are the web build's font folder: a SHX file is registered with
+//! [`cadcraft_fonts::shx::register`], a `.ttf`/`.otf`/`.ttc` face with
+//! [`cadcraft_fonts::ttf::register`], both under their file name, so the styles and linetypes
+//! that name them draw with them, and the drawings are regenerated. This is how a web build
+//! (which has no access to the machine's font folders) gets a font from the machine: pick it
+//! from `C:\Windows\Fonts` or drop it on the page.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -17,8 +20,8 @@ use web_sys::js_sys;
 
 /// The hidden file input (one at a time; a cancelled pick leaves it until the next one).
 const INPUT_ID: &str = "cadcraft_open_input";
-/// What the picker offers: the formats OPEN reads, and the SHX fonts drawings name.
-const ACCEPT: &str = ".dxf,.dwg,.pdf,.shx";
+/// What the picker offers: the formats OPEN reads, and the fonts drawings name.
+const ACCEPT: &str = ".dxf,.dwg,.pdf,.shx,.ttf,.otf,.ttc";
 
 /// Most files taken from one pick.
 const MAX_PICKED: u32 = 64;
@@ -159,12 +162,17 @@ impl Inbox {
     /// registered first, so drawings opened with them draw with them. `each` runs after every
     /// file, so a failure can be reported before the next file opens and clears it.
     pub fn drain(&self, app: &mut CadApp, mut each: impl FnMut(&mut CadApp)) {
-        let (fonts, files): (Vec<Upload>, Vec<Upload>) = self.files.take().into_iter().partition(|u| u.as_ref().is_ok_and(|f| is_shx(&f.name)));
+        let (fonts, files): (Vec<Upload>, Vec<Upload>) = self.files.take().into_iter().partition(|u| u.as_ref().is_ok_and(|f| is_font(&f.name)));
         let mut registered = false;
         for File { name, bytes, .. } in fonts.into_iter().flatten() {
-            match cadcraft_fonts::shx::register(&name, &bytes) {
-                Ok(()) => registered = true,
-                Err(e) => app.open_failed(format!("{name}: {e}")),
+            if is_shx(&name) {
+                match cadcraft_fonts::shx::register(&name, &bytes) {
+                    Ok(()) => registered = true,
+                    Err(e) => app.open_failed(format!("{name}: {e}")),
+                }
+            } else {
+                cadcraft_fonts::ttf::register(&name, bytes);
+                registered = true;
             }
             each(app);
         }
@@ -185,6 +193,17 @@ impl Inbox {
 /// Whether `name` is an SHX font or shape file.
 fn is_shx(name: &str) -> bool {
     name.to_ascii_lowercase().ends_with(".shx")
+}
+
+/// Whether `name` is a TrueType/OpenType font face.
+fn is_ttf(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.ends_with(".ttf") || n.ends_with(".otf") || n.ends_with(".ttc")
+}
+
+/// Whether `name` is a font file the web build can register (SHX or TrueType/OpenType).
+fn is_font(name: &str) -> bool {
+    is_shx(name) || is_ttf(name)
 }
 
 fn js_error(e: wasm_bindgen::JsValue) -> String {
