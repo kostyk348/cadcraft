@@ -1,3 +1,12 @@
+//! # DOCC contract
+//! - **Class:** core
+//! - **Purpose:** the drawing database: header variables, symbol tables, blocks, model and layout spaces, constraints, copy-on-write entity stores.
+//! - **Non-goals:** no file formats (cadcraft-io), no rendering, no commands; no undo policy (snapshots are cheap clones).
+//! - **Invariants:** handles are unique per drawing; entity stores are copy-on-write (Arc), so cloning a drawing is O(1) and serves as an undo snapshot; recursive block walks are bounded by MAX_BLOCK_DEPTH.
+//! - **Complexity & budget:** handle access O(1) (chunked index); insertion O(1) amortised with CoW of one chunk; optional R-tree index updated per changed chunk; no hidden allocations per read.
+//! - **Ownership & residency:** resident (core); Drawing owns its Arc-shared chunks, snapshots share them; the last reference drop releases them.
+//! - **Thread-safety & degradation:** Send; mutation needs &mut Drawing (no interior locking); snapshots are shared read-only via Arc; missing blocks or layers degrade to defaults.
+
 //! The CADCraft drawing database.
 //!
 //! A [`Drawing`] holds the header variables, symbol tables (layers, linetypes, styles), block

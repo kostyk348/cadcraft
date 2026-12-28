@@ -21,3 +21,6 @@ craft-image-codecs = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+
+[package.metadata.docc]
+class = "core"

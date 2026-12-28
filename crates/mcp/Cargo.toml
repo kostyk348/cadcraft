@@ -31,3 +31,6 @@ tiny-skia = { workspace = true }
 [target.'cfg(unix)'.dependencies]
 # O_NOFOLLOW when reading the token file (MIT OR Apache-2.0).
 libc = "0.2"
+
+[package.metadata.docc]
+class = "streamable"

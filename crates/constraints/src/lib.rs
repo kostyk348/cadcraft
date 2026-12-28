@@ -1,3 +1,12 @@
+//! # DOCC contract
+//! - **Class:** core
+//! - **Purpose:** the parametric solver: maps constrained geometry to parameters, turns constraints into residual equations and solves them per connected component (damped Gauss-Newton / LM).
+//! - **Non-goals:** no UI, no persistence, no re-entrancy from IO.
+//! - **Invariants:** an inconsistent system leaves the drawing untouched and names the conflicting constraints; iterations are bounded; inputs are finite (callers validate coordinates).
+//! - **Complexity & budget:** per component O(iters * m * n^2) in parameters n and equations m with a bounded iteration count; scratch linear algebra reuses caller buffers where practical.
+//! - **Ownership & residency:** resident (core); borrows the model and writes results back; no globals.
+//! - **Thread-safety & degradation:** Send + Sync free functions; not thread-safe on a shared model (&mut required); budget exhaustion fails with an error instead of corrupting geometry.
+
 //! CADCraft parametric solver.
 //!
 //! Maps constrained lines, arcs, circles, points, polyline vertices, ellipses, splines and block

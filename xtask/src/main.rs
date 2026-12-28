@@ -1,9 +1,19 @@
+//! # DOCC contract
+//! - **Class:** tool
+//! - **Purpose:** cargo xtask checks and generators: assets, layers, contracts, licences, wasm check, tests, i18n, ci, corpus, stats, parity, web-fonts, ico, version.
+//! - **Non-goals:** not linked into the product; no drawing logic.
+//! - **Invariants:** pure Rust (std + serde_json); every check exits non-zero with a readable list on failure; checks are deterministic and read only what the workspace produces.
+//! - **Complexity & budget:** O(workspace files) per check; no network access except where a command explicitly needs it (corpus downloads).
+//! - **Ownership & residency:** dev-only, process-local; owns its buffers and exits.
+//! - **Thread-safety & degradation:** single-threaded; errors returned as Err(String) and mapped to exit codes.
+
 //! Workspace tooling: `cargo xtask <command>`.
 //!
 //! Pure Rust (std + serde_json). External tools (`cargo`, `curl`, `tar`) are
 //! invoked through `std::process::Command`.
 
 mod assets;
+mod contracts;
 mod ico;
 mod layers;
 mod licences;
@@ -20,13 +30,14 @@ usage: cargo xtask <command>
 
 commands:
   assets          check that every icon/image/font/asset is attributed in ATTRIBUTION.md
+  contracts       every workspace crate declares its DOCC class and contract header (docs/architecture-v2.md)
   layers          enforce the crate dependency layering (plan/architecture.md §3)
   licences        every dependency's licence expression has an option whose every licence is on
                   deny.toml's allowlist; prints the licence elected from each `OR`
   wasm            cargo check --target wasm32-unknown-unknown for the wasm-safe crates
   test            cargo nextest run (cargo test without nextest) plus the doctests
   i18n            print the strings each interface language shows in English (never fails)
-  ci              fmt --check, clippy -D warnings, test, i18n, assets, layers, wasm (stops at first failure)
+  ci              fmt --check, clippy -D warnings, test, i18n, assets, layers, contracts, wasm (stops at first failure)
   corpus [DIR] [--out DIR] [--keep-saved] [--same-format] [--baseline FILE [--update-baseline | --baseline-exact]]
                   open -> save -> reopen every DXF/DWG of a real-file corpus (DIR, default
                   $CADCRAFT_CORPUS_DIR or ../cadcraft-corpus) and write report.md + report.json
@@ -44,6 +55,7 @@ fn main() -> ExitCode {
     let rest: Vec<&str> = args.iter().skip(1).map(String::as_str).collect();
     let result = match args.first().map(String::as_str) {
         Some("assets") => assets::run(&root()),
+        Some("contracts") => cmd_contracts(),
         Some("layers") => cmd_layers(),
         Some("licences") => licences::run(&root()),
         Some("wasm") => cmd_wasm(),
@@ -145,6 +157,16 @@ fn wasm_set() -> Result<Vec<String>, String> {
         .collect())
 }
 
+fn cmd_contracts() -> Result<(), String> {
+    let rows = contracts::run(&root())?;
+    println!("DOCC contracts (docs/architecture-v2.md)\n");
+    println!("{:<26} {:<12} header", "crate", "class");
+    for r in rows {
+        println!("{r}");
+    }
+    Ok(())
+}
+
 fn cmd_wasm() -> Result<(), String> {
     let set = wasm_set()?;
     let mut c = cargo();
@@ -214,6 +236,7 @@ fn cmd_ci() -> Result<(), String> {
         ("i18n", Box::new(cmd_i18n)),
         ("assets", Box::new(|| assets::run(&root()))),
         ("layers", Box::new(cmd_layers)),
+        ("contracts", Box::new(cmd_contracts)),
         ("wasm", Box::new(cmd_wasm)),
     ];
     let mut done = Vec::new();

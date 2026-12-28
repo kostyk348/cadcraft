@@ -1,3 +1,12 @@
+//! # DOCC contract
+//! - **Class:** app
+//! - **Purpose:** eframe web runner (WebGPU where available, WebGL2 otherwise), browser file open/save/download, host page bridge, on-demand interface fonts.
+//! - **Non-goals:** no file system, no DWG; no separate UI code — reuses cadcraft-ui-egui.
+//! - **Invariants:** all URLs relative (works under any path); saves download through the host; no SharedArrayBuffer and no cross-origin isolation needed; the ?webgl, ?cpu, ?sample flags stay documented.
+//! - **Complexity & budget:** wasm bundle budget <= 14 MB raw / <= 6 MB gz; on-demand fonts are fetched only when a script needs them; background file reads return via JS promises.
+//! - **Ownership & residency:** the browser owns the main thread; the bundle is a single wasm module with lazily fetched font faces.
+//! - **Thread-safety & degradation:** browser main thread only; without WebGPU it falls back to WebGL2 (?webgl), without the GPU canvas to CPU shapes (?cpu).
+
 //! CADCraft in the browser.
 //!
 //! Runs the same [`cadcraft_ui_egui::CadApp`] as the desktop app through eframe's web runner

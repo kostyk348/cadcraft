@@ -41,3 +41,6 @@ web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlE
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = { workspace = true }
+
+[package.metadata.docc]
+class = "app"

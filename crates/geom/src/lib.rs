@@ -1,3 +1,12 @@
+//! # DOCC contract
+//! - **Class:** core
+//! - **Purpose:** double-precision geometry for drafting: vectors, transforms, bounds, lines, arcs and bulges, splines, intersections, offsets, tessellation.
+//! - **Non-goals:** no document model, no IO, no colour, no UI; no ownership of caller memory.
+//! - **Invariants:** angles are radians, counter-clockwise from +X; tolerances are explicit parameters, never globals; degenerate input yields an empty result, never a panic.
+//! - **Complexity & budget:** linear passes O(n) over input points, intersections and tessellation O(k); scratch buffers belong to the caller or a reused Vec; no hidden IO, locks or globals.
+//! - **Ownership & residency:** resident (core); values own their Vec storage, functions borrow slices; callers own returned buffers.
+//! - **Thread-safety & degradation:** Send + Sync, pure functions; NaN or zero-length input degrades to an empty result.
+
 //! CADCraft geometry: double-precision 2D/3D math for drafting.
 //!
 //! Everything a CAD kernel needs below the document model: vectors and affine transforms,

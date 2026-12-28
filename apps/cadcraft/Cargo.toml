@@ -89,3 +89,6 @@ winsafe = { version = "0.0.29", features = ["user", "shell"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 hidapi = { version = "2.6.7", default-features = false, features = ["linux-native-basic-udev"] }
+
+[package.metadata.docc]
+class = "app"

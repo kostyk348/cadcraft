@@ -1,3 +1,12 @@
+//! # DOCC contract
+//! - **Class:** core (display list) with a streamable CPU rasteriser (raster: plot, export, preview only)
+//! - **Purpose:** build turns a drawing space into a DisplayList (polylines, triangles, points tagged with entity handles and colours); linetypes, hatches, text, blocks and dimensions expand here.
+//! - **Non-goals:** no windowing or GPU state (ui-egui::gpu), no editing, no drawing IO.
+//! - **Invariants:** the display list is deterministic for a drawing and view; every batch carries its top-level handle; tessellation tolerance follows the view and is bounded; output is finite.
+//! - **Complexity & budget:** build O(entities + segments); buffers are reused via a caller-owned &mut DisplayList; rasterisation is a cold branch (tiny-skia) for PNG, plot preview and tests.
+//! - **Ownership & residency:** the caller owns the DisplayList; the CPU rasteriser is streamable and used only for export and plot; no globals.
+//! - **Thread-safety & degradation:** build is pure over &Drawing (Send); not thread-safe on a shared output buffer; oversize geometry degrades to clipping or simplification at the view tolerance.
+
 //! CADCraft rendering.
 //!
 //! [`build`] turns a drawing space into a [`DisplayList`]: world-space polylines, filled

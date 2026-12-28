@@ -32,3 +32,6 @@ thiserror = { workspace = true }
 # in the binary.
 clap_complete = { workspace = true }
 clap_mangen = { workspace = true }
+
+[package.metadata.docc]
+class = "app"

@@ -10,3 +10,6 @@ workspace = true
 
 [dependencies]
 serde = { workspace = true }
+
+[package.metadata.docc]
+class = "core"

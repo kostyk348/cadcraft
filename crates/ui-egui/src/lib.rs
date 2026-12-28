@@ -1,3 +1,12 @@
+//! # DOCC contract
+//! - **Class:** streamable
+//! - **Purpose:** the egui/eframe shell: drawing area (GPU canvas), command line, palettes, dialogs, ViewCube, themes, i18n catalogs, JSON control channel.
+//! - **Non-goals:** owns no drawing data; mutates engine state only through registered commands (app.run, app.cmdline); no file-format logic.
+//! - **Invariants:** a panel action always maps to a registered command so the automation interface reaches the same code; colours and sizes come from theme tokens; interface text goes through the i18n catalog keyed on English.
+//! - **Complexity & budget:** per-frame work is O(visible segments + panel items); the display list is uploaded to the GPU in batches; palettes and their caches refresh on demand or timer, not per frame; font and panel data are streamable segments.
+//! - **Ownership & residency:** CadApp owns UI state (themes, prefs, docking layout); the engine Session is borrowed; GPU resources live in ui-egui/egui-wgpu and are released with the app.
+//! - **Thread-safety & degradation:** UI thread only; background reads (file opens, fonts) hand results back through consume-based queues; missing assets fall back to built-in fonts and icons.
+
 //! The CADCraft egui front end.
 //!
 //! A thin shell over [`cadcraft_engine::Session`]: panels read engine state and act through

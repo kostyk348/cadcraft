@@ -1,3 +1,12 @@
+//! # DOCC contract
+//! - **Class:** streamable
+//! - **Purpose:** map files to and from the document model: DXF read/write, DWG via craft-dwg, SVG/SVGZ and PDF input, SVG/PNG/PDF output.
+//! - **Non-goals:** no session or command state, no UI, no policy about the open drawing.
+//! - **Invariants:** hostile input is bounded (DXF tag counts, DWG size limits, hatch and island caps); parsing produces validated document types before the engine sees them; unsupported entities are kept raw or reported, never silently dropped mid-structure.
+//! - **Complexity & budget:** O(file size) one-pass parsing and writing; large inputs are streamed in chunks rather than duplicated; buffers are sized from the input and capped by the limits above.
+//! - **Ownership & residency:** functions own the returned Drawing or bytes; no global state; format branches are cold paths loaded only when that format is used.
+//! - **Thread-safety & degradation:** stateless functions, Send; errors are typed results, never panics; malformed input yields an error or a partial result with warnings.
+
 //! CADCraft file formats: DXF/DWG read, SVG/SVGZ import, PDF page conversion and SVG/PNG/PDF plotting.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]

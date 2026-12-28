@@ -1,3 +1,12 @@
+//! # DOCC contract
+//! - **Class:** core
+//! - **Purpose:** Session, the command registry and prompt machines, command line, snaps, selection, grips, associativity, system variables, undo, the R-tree spatial index.
+//! - **Non-goals:** no UI toolkit or windowing, no file-format code (through cadcraft-io hooks), no panel code.
+//! - **Invariants:** every user-visible action is a CommandSpec with a stable id and a JSON form; Session::execute and interactive input run under catch_unwind and restore the drawing if a panic escapes; input-sized allocations are capped (MAX_OBJECTS, MAX_BLOCK_WORK, MAX_LISTED, MAX_BLOCK_DEPTH, MAX_SNAPSHOTS).
+//! - **Complexity & budget:** picking and snap queries O(log n + k) on the R-tree per changed chunk; command dispatch O(1) by id; history versions are written by one background FIFO worker (streamable branch) with a flush barrier, never on the save path.
+//! - **Ownership & residency:** Session owns open documents (Arc<Drawing> CoW snapshots for undo); the spatial index is warmed off the critical path; the history writer thread is process-wide, lazily started and bounded.
+//! - **Thread-safety & degradation:** Session is single-threaded (&mut self); the history queue is thread-safe (mpsc + atomic pending counter); budget exhaustion degrades (truncated: true, refused oversized arrays), never aborts.
+
 //! The CADCraft engine.
 //!
 //! Every user-visible action is a command with a stable id (AutoCAD's command names in lower

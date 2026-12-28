@@ -1,3 +1,12 @@
+//! # DOCC contract
+//! - **Class:** streamable
+//! - **Purpose:** MCP JSON-RPC 2.0 over stdio: tools and resources bridged to a headless Session or a running app's control port.
+//! - **Non-goals:** no drawing logic of its own; no file access outside the automation roots; no GUI.
+//! - **Invariants:** refuses to start without --automation-read-root and --automation-write-root; connected and bridged modes verify the app enforces the same roots; every tool maps to an engine or control method (the same code as the GUI).
+//! - **Complexity & budget:** per-request O(payload); line-delimited and bounded by the transport; one request at a time.
+//! - **Ownership & residency:** owns the Headless session or the remote connection; no global state.
+//! - **Thread-safety & degradation:** runs on its own stdin/stdout loop; malformed JSON returns a JSON-RPC error, never exits; transport errors end the session cleanly.
+
 //! CADCraft MCP server.
 //!
 //! JSON-RPC 2.0 over stdio (newline-delimited), implementing the MCP lifecycle, tools and

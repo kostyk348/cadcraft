@@ -1,3 +1,12 @@
+//! # DOCC contract
+//! - **Class:** app
+//! - **Purpose:** native CADCraft entry point: window, eframe/wgpu renderer, CLI flags, loopback control server, DWG worker hand-off.
+//! - **Non-goals:** no business logic; everything goes through cadcraft-engine and cadcraft-ui-egui.
+//! - **Invariants:** the control server binds loopback only unless explicitly configured; arguments are parsed with clap and errors are reported without panics.
+//! - **Complexity & budget:** startup O(1) plus the opened drawing; the GPU back end is the heavy part and is initialised lazily by eframe.
+//! - **Ownership & residency:** the binary owns the eframe event loop and the CadApp; the engine Session lives inside it.
+//! - **Thread-safety & degradation:** the main thread owns UI state; background tasks (autosave, file reads, history writer) run on engine-owned threads and report back through queues.
+
 //! CADCraft desktop app.
 //!
 //! Usage: `cadcraft [--control <port>] [--defaults <file>] [--sample] [--new-window] [files…]` (`cadcraft --help` lists the rest; see [`launch_args`])

@@ -1,3 +1,12 @@
+//! # DOCC contract
+//! - **Class:** core
+//! - **Purpose:** AutoCAD colour index (ACI 1..=255), 24-bit true colour and the logical ByLayer/ByBlock values.
+//! - **Non-goals:** no theme or UI colour, no colour management; themes own their tokens.
+//! - **Invariants:** the ACI table is a fixed 256-entry table generated in code; lookups are proven-bounded (index clamped to 0..=255); values are Copy.
+//! - **Complexity & budget:** O(1) per operation, zero allocations, no IO, no locks.
+//! - **Ownership & residency:** resident (core); stored by value in entities and layers.
+//! - **Thread-safety & degradation:** Send + Sync, pure, cannot fail on any input.
+
 //! CAD colours: the 256-entry colour index (ACI), 24-bit true colour, and the logical
 //! `ByLayer` / `ByBlock` values. The index palette is generated from its well-known structure
 //! (24 hues × 5 values × 2 saturations, plus primaries and greys), not copied from any file.

@@ -1,3 +1,12 @@
+//! # DOCC contract
+//! - **Class:** streamable
+//! - **Purpose:** TEXT and MTEXT layout: stroke and SHX fonts, TrueType/OpenType outlines via skrifa, shaping (bidi/harfrust), %% codes, MTEXT formatting.
+//! - **Non-goals:** no UI painting, no font catalogue management; does not decide where text is stored.
+//! - **Invariants:** a missing glyph falls back per character (FONTALT / built-in stroke font), never a panic; installed faces are loaded on demand and cached by path and index; layout is deterministic for a font and text.
+//! - **Complexity & budget:** layout O(glyphs); a face is read once and shared; per-face memory is bounded by the face file; no filesystem probes per glyph.
+//! - **Ownership & residency:** streamable; faces load when a drawing's text needs them and may be evicted (TTL / memory pressure); the built-in stroke font is always resident.
+//! - **Thread-safety & degradation:** pure layout over borrowed fonts; the face cache is the only mutable state; when a face cannot be loaded inside budget the text falls back to the stroke font.
+
 //! CADCraft text layout.
 //!
 //! Turns TEXT and MTEXT into stroke polylines with the built-in single-stroke font

@@ -1,3 +1,12 @@
+//! # DOCC contract
+//! - **Class:** app
+//! - **Purpose:** cadcraft-cli: argument types and subcommands (info, convert, run, commands, sample, mcp, roundtrip) running the engine with no GUI.
+//! - **Non-goals:** no windowing or UI; no separate command implementations — every script line is a cadcraft-engine command id.
+//! - **Invariants:** stdout errors are handled (a closed pipe ends output, not work); non-Unicode arguments are reported, not panicked on; mcp refuses to start without automation roots.
+//! - **Complexity & budget:** O(drawing + script); one Session per run, no persistent caches.
+//! - **Ownership & residency:** owns its clap options and the Session; exits when the subcommand ends.
+//! - **Thread-safety & degradation:** single-threaded; errors become exit codes with messages; partial results are reported, never silently dropped.
+
 //! `cadcraft-cli`: headless CADCraft. The subcommands and their options are the clap types in
 //! `args.rs`; `cadcraft-cli --help` lists them.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]

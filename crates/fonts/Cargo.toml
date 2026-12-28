@@ -27,3 +27,6 @@ craft-fonts-build = { workspace = true }
 
 [build-dependencies]
 craft-fonts-build = { workspace = true }
+
+[package.metadata.docc]
+class = "streamable"

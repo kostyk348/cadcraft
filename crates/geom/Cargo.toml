@@ -11,3 +11,6 @@ workspace = true
 [dependencies]
 craft-dxf = { workspace = true }
 serde = { workspace = true }
+
+[package.metadata.docc]
+class = "core"
