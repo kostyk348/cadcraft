@@ -296,6 +296,34 @@ impl SpatialIndex {
         Some(Some(out))
     }
 
+    /// [`Self::query`] into a buffer the caller owns: `out` is cleared and filled with the draw
+    /// indices whose bounds touch `b`, ascending, optionally with the infinite lines. `None` for
+    /// a non-finite query box (callers fall back to a full scan), exactly when [`Self::query`]
+    /// returns `None`. With `out`'s capacity already at least the number of candidates this
+    /// allocates nothing and keeps its buffer across calls (v2 §6: a caller-owned scratch for the
+    /// core hot path; `query` stays the owning convenience).
+    pub fn query_into(&self, b: &Bounds2, with_infinite: bool, out: &mut Vec<u32>) -> Option<()> {
+        out.clear();
+        if b.is_empty() {
+            if with_infinite {
+                out.extend_from_slice(&self.infinite);
+            }
+            return Some(());
+        }
+        let env = query_envelope(b)?;
+        for it in self.tree.locate_in_envelope_intersecting(env) {
+            if let Some(off) = self.offsets.get(&it.data.0) {
+                out.push(off + it.data.1);
+            }
+        }
+        if with_infinite {
+            out.extend_from_slice(&self.infinite);
+        }
+        out.sort_unstable();
+        out.dedup();
+        Some(())
+    }
+
     /// The entities [`Self::query`] finds for `b`, topmost (highest draw index) first, read from
     /// the chunks from the last one down instead of collected from the tree and sorted, examining
     /// at most `budget` entities. A pick wants only the topmost hit: when the drawing is shown
@@ -770,6 +798,41 @@ mod tests {
                     assert_eq!(joined, all, "box {b:?} budget {budget}");
                 }
             }
+        }
+    }
+
+    /// `query_into` gives exactly what `query` gives, and a caller's buffer with room enough for
+    /// the whole index keeps its allocation across every query: 0 allocations per query in the
+    /// core path (v2 §5 budget).
+    #[test]
+    fn query_into_matches_query_and_never_reallocates_a_caller_buffer() {
+        for d in [drawing(17, 3000), rows(5000)] {
+            let ix = SpatialIndex::build(&d, &d.model);
+            let mut r = Rng(41);
+            // Room for every entity in the index: no query can outgrow it.
+            let mut buf: Vec<u32> = Vec::with_capacity(ix.len());
+            let ptr = buf.as_ptr();
+            let cap = buf.capacity();
+            assert!(ix.query_into(&Bounds2::EMPTY, true, &mut buf).is_some(), "an empty box is a query, not an error");
+            assert_eq!(Some(buf.clone()), ix.query(&Bounds2::EMPTY, true));
+            for k in 0..60 {
+                let c = Vec2::new(r.r(-10.0, 110.0), r.r(-10.0, 110.0));
+                let half = [0.0, 0.2, 3.0, 40.0][k % 4];
+                let b = Bounds2::new(c, c).expand(half);
+                for with_infinite in [false, true] {
+                    let want = ix.query(&b, with_infinite);
+                    assert_eq!(ix.query_into(&b, with_infinite, &mut buf).is_some(), want.is_some(), "box {b:?}");
+                    assert_eq!(Some(buf.clone()), want, "box {b:?} infinite {with_infinite}");
+                }
+                assert_eq!((buf.as_ptr(), buf.capacity()), (ptr, cap), "the buffer was reallocated at k {k}");
+            }
+            let nan = Bounds2::new(Vec2::new(f64::NAN, 0.0), Vec2::new(1.0, 1.0));
+            assert_eq!(ix.query_into(&nan, true, &mut buf).is_some(), ix.query(&nan, true).is_some(), "a NaN box answers like query");
+            assert_eq!(Some(buf.clone()), ix.query(&nan, true));
+            let inf = Bounds2::new(Vec2::new(f64::NEG_INFINITY, 0.0), Vec2::new(1.0, 1.0));
+            assert!(ix.query(&inf, true).is_none(), "test premise: query refuses a non-finite box");
+            assert!(ix.query_into(&inf, true, &mut buf).is_none(), "a non-finite box refuses the same way");
+            assert!(buf.is_empty(), "a refused query leaves nothing behind");
         }
     }
 

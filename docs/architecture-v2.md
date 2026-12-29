@@ -54,7 +54,8 @@ data loading (font faces, formats, palettes), reusable buffers and background wo
 |---|---|---|
 | compare | `MAX_OBJECTS = 200_000`, `MAX_BLOCK_WORK = 1_000_000`, `MAX_LISTED = 1000`, `GRID = 32` | `engine::cmd::file::compare` |
 | blocks/recursion | `MAX_BLOCK_DEPTH` | `doc` |
-| drawing history | `MAX_SNAPSHOTS = 2000`, `MAX_UNPACKED = 512 MiB`, one background writer (FIFO) | `engine::cmd::file::omni` |
+| drawing history | `MAX_SNAPSHOTS = 2000`, `MAX_UNPACKED = 512 MiB`, one background writer (FIFO), queue budget `MAX_QUEUED_BYTES = 64 MiB`: over it a version is skipped with a note on the command line, the save itself never waits or fails; the save's `Vec<u8>` is moved into the writer job, not copied | `engine::cmd::file::omni::snap` |
+| spatial queries | `SpatialIndex::query_into` fills a caller-owned `Vec<u32>`: 0 allocations per query when its capacity covers the candidates (differential + no-realloc test against `query`); `query_at_most` cap and `top_down` budget bound the work | `engine::spatial` |
 | arrays | max array element count (refused above) | `sysvars` |
 | WASM bundle | ≤ 14 MB raw / ≤ 6 MB gz | `packaging/web` |
 | Zero-cost rule | a feature that breaks a budget redesigns the data structure, not a cache | review checklist |
@@ -86,9 +87,13 @@ data loading (font faces, formats, palettes), reusable buffers and background wo
 ## 8. Migration phases (each leaves the tree building and CI green)
 
 1. **F0 (done):** `xtask contracts` gate, DOCC headers + classes on all 14 workspace crates, this doc.
-2. **F1:** hot paths in `geom`/`doc`/`engine::spatial`/`compare` — zero allocation queries,
-   SoA batches, budgets asserted in tests/benchmarks.
-3. **F2:** streamable workers — bounded history queue (byte budget, graceful skip), font face
-   TTL eviction, per-format IO branches, MCP as an attachable endpoint.
+2. **F1 (in progress):** hot paths in `geom`/`doc`/`engine::spatial`/`compare` — zero allocation
+   queries, SoA batches, budgets asserted in tests/benchmarks. Done: `SpatialIndex::query_into`
+   (caller-owned buffer, no reallocation when it fits; differential test against `query`).
+3. **F2 (in progress):** streamable workers — bounded history queue (byte budget, graceful skip),
+   zero-copy handoff of the save bytes into the writer job; font face TTL eviction, per-format IO
+   branches, MCP as an attachable endpoint. Done: history queue budget + zero-copy handoff.
 4. **F3:** fuzz targets and property/differential tests (§5).
-5. **F4:** Win7 delivery: WASM bundle + Win7 server + launcher, verified in a browser.
+5. **F4 (done for Windows 7):** WASM bundle built from the v2 branch + Win7 server + launcher,
+   verified in a browser (Cyrillic glyphs via embedded BIZ UDPGothic, TTF/OTF/TTC picked or
+   dropped from the machine, DXF CP1251/UTF-8 round-trip intact).

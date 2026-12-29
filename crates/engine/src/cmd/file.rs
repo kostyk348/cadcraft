@@ -1029,11 +1029,11 @@ fn save_as(s: &mut Session, cmd: &str, path: &str, opts: &SaveAs, overwrite: boo
         write_bytes(&s.state()?.shown_drawing(), cmd, path, opts)?
     };
     #[cfg(not(target_arch = "wasm32"))]
-    let n = commit_save(s, path, &bytes, store)?;
+    let n = commit_save(s, path, bytes, store)?;
     #[cfg(target_arch = "wasm32")]
     let n = {
         let delivery = Delivery::of_save(cmd, s.state()?.path.as_deref(), path);
-        commit_save(s, path, &bytes, |path, bytes| store(path, bytes, delivery))?
+        commit_save(s, path, bytes, |path, bytes| store(path, bytes, delivery))?
     };
     if is_drawing_file(path) {
         let st = s.state_mut()?;
@@ -1361,28 +1361,29 @@ pub(crate) fn backup(path: &std::path::Path) -> std::io::Result<bool> {
 ///
 /// A save of a drawing that had changes leaves a version behind (see [`omni`]), so the drawing's
 /// history is the timeline of its saves without anyone asking for one.
-fn commit_save(s: &mut Session, path: &str, bytes: &[u8], store: impl FnOnce(&str, &[u8]) -> Result<()>) -> Result<usize> {
+fn commit_save(s: &mut Session, path: &str, bytes: Vec<u8>, store: impl FnOnce(&str, &[u8]) -> Result<()>) -> Result<usize> {
     s.state()?;
     // Read before the save marks the drawing saved: whether this save carries a change.
     let changed = s.state()?.is_dirty();
-    store(path, bytes)?;
+    let n = bytes.len();
+    store(path, &bytes)?;
     if !is_drawing_file(path) {
-        return Ok(bytes.len());
+        return Ok(n);
     }
     let st = s.state_mut()?;
     st.saved = st.drawing().clone();
     st.path = Some(path.to_string());
     st.title = file_name(path);
-    st.disk = Some(crate::disk_stamp::DiskStamp::of(bytes));
+    st.disk = Some(crate::disk_stamp::DiskStamp::of(&bytes));
     // A BEgin group still open when the drawing is saved ends there.
     st.end_undo_group();
     if changed {
-        // Never fails or delays the save: the bytes are queued on the history writer and the
+        // Never fails or delays the save: the bytes are moved to the history writer and the
         // save returns at once. A version that cannot be written is reported on the command
         // line, never returned from here.
         omni::after_save(s, path, bytes);
     }
-    Ok(bytes.len())
+    Ok(n)
 }
 
 /// The save result; on the web it also names the file the browser downloaded.
@@ -2139,7 +2140,7 @@ mod pr193_tests {
         let path = path.to_string_lossy().into_owned();
 
         // The file route is unavailable or fails (the web without a download): no success, still dirty.
-        let failed = commit_save(&mut s, &path, b"0\nEOF\n", |_, _| Err(bad("save", "no download")));
+        let failed = commit_save(&mut s, &path, b"0\nEOF\n".to_vec(), |_, _| Err(bad("save", "no download")));
         assert!(failed.is_err());
         let st = s.state().unwrap();
         assert!(st.is_dirty(), "a save that delivered nothing must keep the unsaved state");
@@ -2147,7 +2148,7 @@ mod pr193_tests {
 
         // The file route took the bytes (written, or a download started): saved under that name.
         let mut got = None;
-        let n = commit_save(&mut s, &path, b"0\nEOF\n", |p, b| {
+        let n = commit_save(&mut s, &path, b"0\nEOF\n".to_vec(), |p, b| {
             got = Some((p.to_string(), b.len()));
             Ok(())
         })

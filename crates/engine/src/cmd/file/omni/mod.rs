@@ -205,7 +205,7 @@ fn run_diff(_s: &mut Session, _p: &Value) -> Result<Value> {
 
 /// A save in the browser writes no files, so it leaves no version.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn after_save(_s: &mut Session, _path: &str, _bytes: &[u8]) -> Option<Value> {
+pub(crate) fn after_save(_s: &mut Session, _path: &str, _bytes: Vec<u8>) -> Option<Value> {
     None
 }
 

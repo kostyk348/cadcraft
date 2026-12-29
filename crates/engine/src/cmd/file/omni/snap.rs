@@ -84,6 +84,12 @@ enum Job {
 
 /// Versions queued and not written yet: lets a flush with nothing pending return at once.
 static PENDING: AtomicUsize = AtomicUsize::new(0);
+/// Bytes of versions queued and not written yet, bounded by [`MAX_QUEUED_BYTES`]: the queue's
+/// byte budget (v2 §1.1 graceful shrinkage: over the budget a version is skipped with a note on
+/// the command line, and the save that already succeeded stays saved).
+static QUEUED_BYTES: AtomicUsize = AtomicUsize::new(0);
+/// How many bytes of waiting versions the queue takes before it starts skipping versions.
+const MAX_QUEUED_BYTES: usize = 64 << 20;
 /// What the background writes have to say on the command line (a version saved, or why one was
 /// not), until the next explicit history command shows it.
 static NOTES: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -107,11 +113,13 @@ fn writer() -> &'static Writer {
             for job in queue {
                 match job {
                     Job::Save { file, bytes } => {
+                        let len = bytes.len();
                         match write_version(&file, &bytes, &mut last) {
                             Ok(Some((name, was, now))) => note(format!("[OMNI] Version saved: {name} ({} → {}).", size(was), size(now))),
                             Ok(None) => {}
                             Err(msg) => note(format!("[OMNI] The save left no version: {msg}")),
                         }
+                        QUEUED_BYTES.fetch_sub(len, Ordering::SeqCst);
                         PENDING.fetch_sub(1, Ordering::SeqCst);
                     }
                     Job::Flush(ack) => {
@@ -128,20 +136,54 @@ fn writer() -> &'static Writer {
 }
 
 /// Queue the version a changed save leaves behind. Returns at once: no compression and no history
-/// I/O happens here, only handing the bytes to the writer thread.
+/// I/O happens here, only handing the bytes to the writer thread — the `Vec<u8>` is moved into the
+/// job, not copied (v2 zero-copy handoff on the save→history boundary).
 ///
-/// The caller has already written the drawing's own file; nothing here may fail that save.
-pub fn after_save(_s: &mut Session, path: &str, bytes: &[u8]) -> Option<Value> {
+/// The caller has already written the drawing's own file; nothing here may fail that save. The
+/// queue has a byte budget ([`MAX_QUEUED_BYTES`]): a version that would pass it is skipped with a
+/// note on the command line instead of growing memory without bound.
+pub fn after_save(_s: &mut Session, path: &str, bytes: Vec<u8>) -> Option<Value> {
     let file = Path::new(path);
     if !DRAWING_EXTS.contains(&ext_of(file).as_str()) {
         return None;
     }
-    PENDING.fetch_add(1, Ordering::SeqCst);
-    if writer().jobs.send(Job::Save { file: file.to_path_buf(), bytes: bytes.to_vec() }).is_err() {
-        PENDING.fetch_sub(1, Ordering::SeqCst);
-        note("[OMNI] The save left no version: the drawing history writer is not running".to_string());
+    if let Err(why) = enqueue_with(file, bytes, MAX_QUEUED_BYTES) {
+        note(format!("[OMNI] The save left no version: {why}"));
     }
     None
+}
+
+/// Hand a version's bytes to the writer thread when they fit in `budget` bytes of waiting
+/// versions; the job owns the `Vec<u8>` (nothing is copied).
+fn enqueue_with(file: &Path, bytes: Vec<u8>, budget: usize) -> std::result::Result<(), String> {
+    let len = bytes.len();
+    if !try_reserve(&QUEUED_BYTES, len, budget) {
+        return Err(format!("the history queue is full ({} MiB waiting)", MAX_QUEUED_BYTES >> 20));
+    }
+    PENDING.fetch_add(1, Ordering::SeqCst);
+    if writer().jobs.send(Job::Save { file: file.to_path_buf(), bytes }).is_err() {
+        PENDING.fetch_sub(1, Ordering::SeqCst);
+        QUEUED_BYTES.fetch_sub(len, Ordering::SeqCst);
+        return Err("the drawing history writer is not running".to_string());
+    }
+    Ok(())
+}
+
+/// Reserve `len` bytes of a queue's budget for one version, atomically: `false` when they do not
+/// fit beside what is already waiting (nothing is charged then). `len` may be any `usize`: the
+/// add is checked, so a huge length can never wrap into the budget.
+fn try_reserve(queued: &AtomicUsize, len: usize, budget: usize) -> bool {
+    let mut now = queued.load(Ordering::Relaxed);
+    loop {
+        let Some(next) = now.checked_add(len) else { return false };
+        if next > budget {
+            return false;
+        }
+        match queued.compare_exchange_weak(now, next, Ordering::SeqCst, Ordering::Relaxed) {
+            Ok(_) => return true,
+            Err(cur) => now = cur,
+        }
+    }
 }
 
 /// Wait until every version queued so far is written. A flush with nothing pending is one atomic
@@ -237,5 +279,66 @@ impl Interactive for SnapM {
             }
             Err(e) => Err(e),
         }
+    }
+}
+
+/// The queue's byte budget (v2 §1.1 graceful shrinkage), tested at its boundaries on a local
+/// counter: 0, 1, N−1, N, N+1, and a length that would wrap.
+#[cfg(test)]
+mod queue_budget_tests {
+    use super::*;
+
+    #[test]
+    fn the_queue_budget_admits_exactly_what_fits() {
+        let q = AtomicUsize::new(0);
+        assert!(try_reserve(&q, 0, 10), "an empty version fits");
+        assert_eq!(q.load(Ordering::SeqCst), 0);
+        assert!(try_reserve(&q, 9, 10), "N−1 fits");
+        assert_eq!(q.load(Ordering::SeqCst), 9);
+        assert!(!try_reserve(&q, 2, 10), "N+1 is refused");
+        assert_eq!(q.load(Ordering::SeqCst), 9, "a refused reservation charges nothing");
+        assert!(try_reserve(&q, 1, 10), "exactly N fits");
+        assert_eq!(q.load(Ordering::SeqCst), 10);
+        assert!(!try_reserve(&q, 1, 10), "one byte past N is refused");
+        q.fetch_sub(10, Ordering::SeqCst);
+        assert!(try_reserve(&q, 10, 10), "bytes released by the writer fit again");
+        q.fetch_sub(10, Ordering::SeqCst);
+        assert_eq!(q.load(Ordering::SeqCst), 0);
+        assert!(!try_reserve(&q, usize::MAX, 10), "a huge length never wraps into the budget");
+        assert_eq!(q.load(Ordering::SeqCst), 0);
+        // At the largest budget a single usize::MAX-byte reservation is the budget itself; one
+        // byte beside it overflows instead of wrapping.
+        assert!(try_reserve(&q, usize::MAX, usize::MAX), "the whole address space fits at the largest budget");
+        assert!(!try_reserve(&q, 1, usize::MAX), "with no room left, one more byte is refused");
+        q.store(0, Ordering::SeqCst);
+        assert_eq!(q.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_version_past_the_whole_budget_is_skipped_with_a_note_and_nothing_is_queued() {
+        let mut s = Session::new();
+        let path = std::env::temp_dir().join("cadcraft-v2-queue-full").join("Plan.dxf");
+        let path = path.to_string_lossy().into_owned();
+        // One byte past the queue's budget: the save path still succeeds (there is nothing to
+        // fail), the version is skipped, and the note on the command line says why.
+        let mut bytes = vec![0u8; MAX_QUEUED_BYTES + 1];
+        bytes[0] = b'0';
+        assert!(after_save(&mut s, &path, bytes).is_none(), "the save path never fails");
+        let notes = NOTES.lock().map(|n| n.clone()).unwrap_or_default();
+        assert!(notes.iter().any(|n| n.contains("the history queue is full")), "the note says why: {notes:?}");
+        assert!(queued_bytes_uncharged(), "a skipped version leaves the byte budget untouched");
+    }
+
+    /// The bytes waiting for the writer, read back: a skipped version must leave none of its own.
+    fn queued_bytes_uncharged() -> bool {
+        // Other unit tests in this binary may have a version in flight; ours charged nothing when
+        // it was refused, so the counter cannot exceed the budget after a short settle.
+        for _ in 0..50 {
+            if QUEUED_BYTES.load(Ordering::SeqCst) <= MAX_QUEUED_BYTES {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        false
     }
 }
